@@ -1,16 +1,21 @@
 """Модель проекта (Django ORM)."""
 from django.db import models
+from django.urls import reverse
 
 
 class Project(models.Model):
     """Проект, которым управляет команда."""
 
-    STATUS_ACTIVE = "Активен"
-    STATUS_INACTIVE = "Не активен"
-    STATUS_CHOICES = [
-        (STATUS_ACTIVE, STATUS_ACTIVE),
-        (STATUS_INACTIVE, STATUS_INACTIVE),
-    ]
+    class Status(models.TextChoices):
+        """Статусы проекта: в базе хранится значение, а не имя."""
+
+        ACTIVE = "Активен", "Активен"
+        INACTIVE = "Не активен", "Не активен"
+
+    # Прежние имена оставлены для кода, который их уже использует.
+    STATUS_ACTIVE = Status.ACTIVE
+    STATUS_INACTIVE = Status.INACTIVE
+    STATUS_CHOICES = Status.choices
 
     name = models.CharField(
         max_length=200,
@@ -47,6 +52,10 @@ class Project(models.Model):
         ordering = ["name"]
         verbose_name = "Проект"
         verbose_name_plural = "Проекты"
+
+    def get_absolute_url(self):
+        """Адрес карточки проекта; по нему работает «Смотреть на сайте»."""
+        return reverse("projects:detail", args=[self.pk])
 
     def is_active(self):
         """Проверить, активен ли проект (используется в шаблоне)."""

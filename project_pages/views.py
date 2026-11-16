@@ -41,7 +41,7 @@ def projects(request):
         )
 
     # Фильтр по статусу: принимаем только известные значения.
-    if status in dict(Project.STATUS_CHOICES):
+    if status in Project.Status.values:
         projects_list = projects_list.filter(status=status)
     else:
         status = ""
@@ -52,7 +52,7 @@ def projects(request):
         "projects": projects_list,
         "query": query,
         "selected_status": status,
-        "statuses": Project.STATUS_CHOICES,
+        "statuses": Project.Status.choices,
         "sort": sort,
         "sort_options": SORT_OPTIONS,
     }

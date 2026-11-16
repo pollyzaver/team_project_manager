@@ -1,4 +1,5 @@
 """Настройки Django-проекта «Система управления командными проектами»."""
+import importlib.util
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -19,9 +20,9 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "homepage",
-    "project_pages",
-    "team_pages",
-    "task_pages",
+    "project_pages.apps.ProjectPagesConfig",
+    "team_pages.apps.TeamPagesConfig",
+    "task_pages.apps.TaskPagesConfig",
     "report_pages",
 ]
 
@@ -48,6 +49,8 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                # Общие данные для всех страниц (название и число проектов).
+                "teamproject.context_processors.site_context",
             ],
         },
     },
@@ -95,3 +98,12 @@ USE_TZ = True
 STATIC_URL = "static/"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# Django Debug Toolbar подключается только если пакет установлен
+# (pip install django-debug-toolbar) и включён режим отладки.
+if DEBUG and importlib.util.find_spec("debug_toolbar"):
+    INSTALLED_APPS.append("debug_toolbar")
+    MIDDLEWARE.insert(
+        0, "debug_toolbar.middleware.DebugToolbarMiddleware"
+    )
+    INTERNAL_IPS = ["127.0.0.1"]

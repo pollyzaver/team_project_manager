@@ -49,9 +49,9 @@ def tasks(request):
         sort = "due"
     error = None
 
-    # select_related подгружает проект и исполнителя тем же запросом,
-    # поэтому шаблон не делает отдельный запрос на каждую задачу.
-    tasks_list = Task.objects.select_related("project", "assignee")
+    # with_related() (select_related) подгружает проект и исполнителя
+    # тем же запросом, поэтому шаблон не делает запрос на каждую задачу.
+    tasks_list = Task.objects.with_related()
 
     # Поиск по названию задачи, проекта или имени исполнителя.
     if query:
@@ -68,7 +68,7 @@ def tasks(request):
         tasks_list = tasks_list.filter(assignee_id=int(assignee_id))
 
     # Фильтр по статусу: принимаем только известные значения.
-    if status in dict(Task.STATUS_CHOICES):
+    if status in Task.Status.values:
         tasks_list = tasks_list.filter(status=status)
     else:
         status = ""
@@ -101,7 +101,7 @@ def tasks(request):
         "sort_options": SORT_OPTIONS,
         "projects": Project.objects.order_by("name"),
         "members": Member.objects.order_by("name"),
-        "statuses": Task.STATUS_CHOICES,
+        "statuses": Task.Status.choices,
         "error": error,
     }
     return render(request, "task_pages/task_list.html", context)
@@ -110,7 +110,7 @@ def tasks(request):
 def task_detail(request, task_id):
     """Карточка задачи: исполнитель, срок, статус и проект."""
     task = get_object_or_404(
-        Task.objects.select_related("project", "assignee"),
+        Task.objects.with_related(),
         pk=task_id,
     )
     context = {

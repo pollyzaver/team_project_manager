@@ -29,7 +29,7 @@ def tasks(request):
     # в результате только нужные ключи (словари).
     rows = (
         Task.objects
-        .exclude(status=Task.STATUS_DONE)
+        .active()
         .annotate(
             task_name=F("name"),
             project_name=F("project__name"),
@@ -75,11 +75,12 @@ def deadlines(request):
                 )
                 .order_by("due_date", "id")
             )
-            # Занятые в этот день: невыполненные задачи со сроком day.
+            # Занятые в этот день: активные задачи со сроком day
+            # (выполненные задачи участника не блокируют).
             busy_ids = (
                 Task.objects
-                .filter(due_date=day)
-                .exclude(status=Task.STATUS_DONE)
+                .active()
+                .for_date(day)
                 .values_list("assignee_id", flat=True)
             )
             # Свободные — все остальные участники.
@@ -125,8 +126,8 @@ def stats(request):
     # Три ближайших срока среди невыполненных задач (срез QuerySet).
     nearest = (
         Task.objects
-        .select_related("project")
-        .exclude(status=Task.STATUS_DONE)
+        .with_related()
+        .active()
         .exclude(due_date__isnull=True)
         .order_by("due_date", "pk")[:3]
     )

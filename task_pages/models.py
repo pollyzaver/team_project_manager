@@ -1,5 +1,6 @@
 """Модель задачи (Django ORM)."""
 from django.db import models
+from django.urls import reverse
 
 from project_pages.models import Project
 from team_pages.models import Member
@@ -12,17 +13,45 @@ STATUS_TEXT = {
 }
 
 
+class TaskQuerySet(models.QuerySet):
+    """Повторно используемые условия отбора задач.
+
+    Методы возвращают QuerySet, поэтому их можно соединять в цепочку:
+    Task.objects.active().for_date(day).
+    """
+
+    def active(self):
+        """Невыполненные задачи (новые и в работе)."""
+        return self.exclude(status=Task.Status.DONE)
+
+    def completed(self):
+        """Выполненные задачи."""
+        return self.filter(status=Task.Status.DONE)
+
+    def for_date(self, day):
+        """Задачи, срок которых выпадает точно на указанный день."""
+        return self.filter(due_date=day)
+
+    def with_related(self):
+        """Подгрузить проект и исполнителя тем же запросом."""
+        return self.select_related("project", "assignee")
+
+
 class Task(models.Model):
     """Задача проекта, назначенная участнику команды."""
 
-    STATUS_NEW = "Новая"
-    STATUS_IN_PROGRESS = "В работе"
-    STATUS_DONE = "Выполнена"
-    STATUS_CHOICES = [
-        (STATUS_NEW, STATUS_NEW),
-        (STATUS_IN_PROGRESS, STATUS_IN_PROGRESS),
-        (STATUS_DONE, STATUS_DONE),
-    ]
+    class Status(models.TextChoices):
+        """Статусы задачи: в базе хранится значение, а не имя."""
+
+        NEW = "Новая", "Новая"
+        IN_PROGRESS = "В работе", "В работе"
+        DONE = "Выполнена", "Выполнена"
+
+    # Прежние имена оставлены для кода, который их уже использует.
+    STATUS_NEW = Status.NEW
+    STATUS_IN_PROGRESS = Status.IN_PROGRESS
+    STATUS_DONE = Status.DONE
+    STATUS_CHOICES = Status.choices
 
     name = models.CharField(
         max_length=200,
@@ -55,10 +84,16 @@ class Task(models.Model):
         verbose_name="Исполнитель",
     )
 
+    objects = TaskQuerySet.as_manager()
+
     class Meta:
         ordering = ["pk"]
         verbose_name = "Задача"
         verbose_name_plural = "Задачи"
+
+    def get_absolute_url(self):
+        """Адрес карточки задачи."""
+        return reverse("tasks:detail", args=[self.pk])
 
     def is_completed(self):
         """Проверить, выполнена ли задача (используется в шаблоне)."""
