@@ -7,3 +7,4 @@ class TeamPagesConfig(AppConfig):
 
     default_auto_field = "django.db.models.BigAutoField"
     name = "team_pages"
+    verbose_name = "Команды и участники"
