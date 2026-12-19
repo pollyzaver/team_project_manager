@@ -80,7 +80,12 @@
     <ul class="list-group">
       {% for task in project.tasks.all %}
         <li class="list-group-item d-flex justify-content-between">
-          <a href="{% url 'tasks:detail' task.id %}">{{ task.name }}</a>
+          {# Карточка доступна только исполнителю задачи. #}
+          {% if task.assignee_id == user.id %}
+            <a href="{% url 'tasks:detail' task.id %}">{{ task.name }}</a>
+          {% else %}
+            <span>{{ task.name }}</span>
+          {% endif %}
           {% include "task_pages/includes/task_status.html" %}
         </li>
       {% empty %}

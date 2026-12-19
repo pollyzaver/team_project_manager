@@ -15,6 +15,7 @@ urlpatterns = [
     path("projects/", include("project_pages.urls")),
     path("tasks/", include("task_pages.urls")),
     path("reports/", include("report_pages.urls")),
+    path("users/", include("users.urls")),
 ]
 
 # В режиме разработки раздаём загруженные файлы из MEDIA_ROOT.

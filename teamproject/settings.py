@@ -24,6 +24,7 @@ INSTALLED_APPS = [
     "team_pages.apps.TeamPagesConfig",
     "task_pages.apps.TaskPagesConfig",
     "report_pages",
+    "users",
 ]
 
 MIDDLEWARE = [
@@ -51,6 +52,8 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 # Общие данные для всех страниц (название и число проектов).
                 "teamproject.context_processors.site_context",
+                # Признак менеджера для навигации (ПР14).
+                "users.context_processors.navigation_context",
             ],
         },
     },
@@ -112,3 +115,17 @@ if DEBUG and importlib.util.find_spec("debug_toolbar"):
         0, "debug_toolbar.middleware.DebugToolbarMiddleware"
     )
     INTERNAL_IPS = ["127.0.0.1"]
+
+# Пользователи и аутентификация (ПР14).
+# Своя модель пользователя вместо django.contrib.auth.models.User.
+AUTH_USER_MODEL = "users.User"
+# Куда отправлять неавторизованных, после входа и после выхода.
+LOGIN_URL = "users:login"
+LOGIN_REDIRECT_URL = "homepage:index"
+LOGOUT_REDIRECT_URL = "homepage:index"
+
+# Письма не отправляются по сети, а сохраняются в файлы каталога
+# sent_emails/ (удобно для проверки восстановления пароля).
+EMAIL_BACKEND = "django.core.mail.backends.filebased.EmailBackend"
+EMAIL_FILE_PATH = BASE_DIR / "sent_emails"
+DEFAULT_FROM_EMAIL = "teamproject@example.com"

@@ -386,12 +386,69 @@ pytest -v
 
 flake8 . --extend-exclude=venv
 
+## Пользователи и доступ (ПР14)
+
+### Пользовательская модель
+- Приложение `users`, модель `users.User(AbstractUser)` с полями `name` (имя для отображения), `role` и `team`. Она заменила прежнюю модель `Member`: участник команды теперь учётная запись. `REQUIRED_FIELDS = ["email", "name"]`.
+- В `settings.py`: `AUTH_USER_MODEL = "users.User"`. Связь `Task.assignee` объявлена через `settings.AUTH_USER_MODEL`, поэтому модель задачи не привязана к конкретному классу. `team.members` по-прежнему возвращает участников команды.
+- Админ-панель: `CustomUserAdmin(UserAdmin)` с дополнительными полями `name`, `role`, `team` в `fieldsets` и `add_fieldsets` и встроенным списком задач пользователя (`TaskInline`).
+- Миграции пересозданы с нуля (смена `AUTH_USER_MODEL` на готовой базе невозможна), поэтому базу нужно создать заново (см. «Запуск»).
+
+### Страницы пользователей (`/users/`)
+| URL | Имя | Представление |
+|---|---|---|
+| `/users/register/` | `users:register` | `RegisterView` (`CreateView`, форма `CustomUserCreationForm`) |
+| `/users/register-done/` | `users:register_done` | `RegisterDoneView` (`TemplateView`) |
+| `/users/login/` | `users:login` | `LoginView` с формой `LoginForm` (`AuthenticationForm`) |
+| `/users/logout/` | `users:logout` | `LogoutView` (только POST) |
+| `/users/profile/` | `users:profile` | `ProfileUpdateView` (`UpdateView`, `get_object()` возвращает `request.user`) |
+| `/users/password-change/` | `users:password_change` | `PasswordChangeView` |
+| `/users/password-reset/` | `users:password_reset` | `PasswordResetView` и связанные `Done` / `Confirm` / `Complete` |
+
+В профиле редактируются только имя и email; логин выведен отдельно в поле `readonly` и в `UserProfileForm` не входит. Форма регистрации требует уникальный email, пароль проверяют валидаторы Django. Навигация (`templates/includes/navigation.html`) показывает имя пользователя и кнопку «Выйти» (POST + CSRF) либо ссылки «Войти» и «Регистрация».
+
+### Электронная почта
+`EMAIL_BACKEND = "django.core.mail.backends.filebased.EmailBackend"`, письма сохраняются в каталог `sent_emails/` (он в `.gitignore`). Шаблоны письма: `templates/registration/password_reset_subject.txt` и `password_reset_email.html`. Ссылка из письма содержит `uidb64` (закодированный id пользователя) и `token` (подпись по хешу пароля, времени последнего входа и временной метке): после смены пароля старая ссылка перестаёт работать. Если адреса нет в базе, письмо не создаётся, но страница отвечает так же, чтобы не раскрывать, кто зарегистрирован.
+
+### Разграничение доступа
+- Настройки `LOGIN_URL = "users:login"`, `LOGIN_REDIRECT_URL` и `LOGOUT_REDIRECT_URL = "homepage:index"`.
+- Страницы задач закрыты `LoginRequiredMixin` (он стоит первым в списке родителей), завершение задачи — декораторами `@login_required` и `@require_POST`.
+- Выборка ограничена владельцем: `Task.objects.filter(assignee=request.user)` в списке, карточке и правке, `get_object_or_404(..., assignee=request.user)` в завершении. Чужая или несуществующая задача даёт 404, неавторизованный пользователь перенаправляется на вход.
+- Владельца новой задачи назначает сервер: `form.instance.assignee = self.request.user` в `TaskCreateView.form_valid()`; поля исполнителя в форме нет.
+- Из фильтра и сортировки удалены выбор исполнителя и сортировка по исполнителю.
+- Проекты, их карточки и отчёты остаются открытыми для всех. В карточке проекта ссылка на задачу есть только у её исполнителя.
+
+### Группы и разрешения
+- `Task.Meta.permissions` добавляет разрешение `task_pages.complete_any_task`.
+- Команда `python manage.py setup_manager_group` создаёт группу «Менеджеры задач» с разрешениями `view_task`, `change_task`, `complete_any_task`.
+- Контекстный процессор `users.context_processors.navigation_context` передаёт во все шаблоны `is_manager` (есть право `change_task`); для таких пользователей в навигации показан бейдж «Менеджер».
+- Разрешения из кода (Django shell): `user.groups.add(group)`, `user.user_permissions.add(perm)`, `user.user_permissions.remove(perm)`, `user.has_perm("task_pages.change_task")`. Разрешение хранится в `Permission` и привязано к модели через `ContentType`; полное имя — `приложение.кодовое_имя`.
+
+### Запуск после перехода на пользовательскую модель
+python manage.py migrate
+
+python -m db.import_sqlite_to_orm
+
+python manage.py setup_manager_group
+
+python manage.py createsuperuser
+
+Импорт создаёт учётные записи участников (логин вида `ivan.ivanov`, общий пароль `Teamproject123`, только для разработки) и их задачи.
+
+### Проверка
+python manage.py check
+
+python manage.py makemigrations --check --dry-run
+
+pytest -v
+
+flake8 . --extend-exclude=venv
+
 ## План развития проекта
 На следующих этапах планируется:
 - привязка задач к проекту по `id` проекта вместо названия;
 - связь «многие-ко-многим» между `Team` и `Member` (участник — в нескольких командах);
 - формы создания и изменения проектов и команд через веб-интерфейс (для задач формы готовы в ПР11);
-- реализация аутентификации пользователей;
 - разработка REST API для управления сущностями;
 - контейнеризация приложения с помощью Docker;
 - настройка CI/CD.

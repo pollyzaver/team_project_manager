@@ -5,14 +5,12 @@ from django.utils import timezone
 
 from project_pages.models import Project
 from task_pages.models import Task
-from team_pages.models import Member
 
 # Варианты сортировки: ключ из адреса и подпись в выпадающем списке.
 SORT_CHOICES = [
     ("due", "Сортировать по сроку"),
     ("name", "Сортировать по названию"),
     ("project", "Сортировать по проекту"),
-    ("assignee", "Сортировать по исполнителю"),
     ("status", "Сортировать по статусу"),
 ]
 
@@ -29,7 +27,10 @@ def validate_task_name(value):
 
 
 class TaskFilterForm(forms.Form):
-    """Форма фильтрации списка задач (параметры приходят через GET)."""
+    """Форма фильтрации списка задач (параметры приходят через GET).
+
+    Фильтра по исполнителю нет: пользователь видит только свои задачи.
+    """
 
     q = forms.CharField(
         required=False,
@@ -38,7 +39,7 @@ class TaskFilterForm(forms.Form):
         widget=forms.TextInput(attrs={
             "type": "search",
             "class": "form-control",
-            "placeholder": "Поиск по задаче, проекту, исполнителю",
+            "placeholder": "Поиск по задаче или проекту",
         }),
     )
     project = forms.ModelChoiceField(
@@ -46,13 +47,6 @@ class TaskFilterForm(forms.Form):
         required=False,
         empty_label="Все проекты",
         label="Проект",
-        widget=forms.Select(attrs={"class": "form-select"}),
-    )
-    assignee = forms.ModelChoiceField(
-        queryset=Member.objects.order_by("name"),
-        required=False,
-        empty_label="Все исполнители",
-        label="Исполнитель",
         widget=forms.Select(attrs={"class": "form-select"}),
     )
     status = forms.ChoiceField(
@@ -84,6 +78,8 @@ class TaskForm(forms.ModelForm):
 
     Поле status в форму не входит: новая задача всегда «Новая», а
     завершается задача отдельным действием (метод Task.complete()).
+    Исполнитель в форму тоже не входит: его назначает сервер (текущий
+    пользователь), поэтому подменить его из браузера нельзя.
     """
 
     # Название объявлено явно, чтобы подключить пользовательский валидатор.
@@ -101,20 +97,17 @@ class TaskForm(forms.ModelForm):
     class Meta:
         model = Task
         # Пользователь управляет только этими полями модели.
-        fields = ["name", "project", "assignee", "due_date"]
+        fields = ["name", "project", "due_date"]
         labels = {
             "project": "Проект",
-            "assignee": "Исполнитель",
             "due_date": "Срок выполнения",
         }
         help_texts = {
             "project": "Выберите проект, к которому относится задача.",
-            "assignee": "Участник, который выполнит задачу.",
             "due_date": "Необязательно. Срок не может быть в прошлом.",
         }
         widgets = {
             "project": forms.Select(attrs={"class": "form-select"}),
-            "assignee": forms.Select(attrs={"class": "form-select"}),
             # format нужен, чтобы при правке дата подставлялась в поле
             # type="date" в виде ГГГГ-ММ-ДД.
             "due_date": forms.DateInput(
@@ -122,6 +115,13 @@ class TaskForm(forms.ModelForm):
                 format="%Y-%m-%d",
             ),
         }
+
+    def __init__(self, *args, user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        # При создании владелец — текущий пользователь. Присваиваем его
+        # сразу, чтобы clean() мог проверить занятость исполнителя.
+        if user is not None and self.instance.pk is None:
+            self.instance.assignee = user
 
     def clean_due_date(self):
         """Срок нельзя поставить на прошедшую дату.
@@ -141,9 +141,11 @@ class TaskForm(forms.ModelForm):
         return due_date
 
     def clean(self):
-        """Исполнитель не может иметь две активные задачи на одну дату."""
+        """У исполнителя не может быть двух активных задач на одну дату."""
         cleaned_data = super().clean()
-        assignee = cleaned_data.get("assignee")
+        assignee = None
+        if self.instance.assignee_id:
+            assignee = self.instance.assignee
         due_date = cleaned_data.get("due_date")
         # Проверяем только если оба поля прошли обычную проверку.
         if assignee and due_date:
@@ -158,8 +160,7 @@ class TaskForm(forms.ModelForm):
                 busy = busy.exclude(pk=self.instance.pk)
             if busy.exists():
                 raise ValidationError(
-                    f"{assignee.name} уже занят: на "
-                    f"{due_date:%d.%m.%Y} у него есть другая активная "
-                    "задача."
+                    f"У вас уже есть другая активная задача на "
+                    f"{due_date:%d.%m.%Y}."
                 )
         return cleaned_data

@@ -1,4 +1,4 @@
-"""Модели команды и участника (Django ORM)."""
+"""Модель команды (участники — пользователи, см. приложение users)."""
 from django.db import models
 
 from project_pages.models import Project
@@ -27,32 +27,3 @@ class Team(models.Model):
 
     def __str__(self):
         return self.name
-
-
-class Member(models.Model):
-    """Участник команды проекта."""
-
-    name = models.CharField(
-        max_length=200,
-        verbose_name="Имя",
-    )
-    role = models.CharField(
-        max_length=100,
-        blank=True,
-        verbose_name="Роль",
-    )
-    # Связь «многие к одному»: team.members — участники команды.
-    team = models.ForeignKey(
-        Team,
-        on_delete=models.CASCADE,
-        related_name="members",
-        verbose_name="Команда",
-    )
-
-    class Meta:
-        ordering = ["name"]
-        verbose_name = "Участник"
-        verbose_name_plural = "Участники"
-
-    def __str__(self):
-        return f"{self.name} – {self.role}" if self.role else self.name

@@ -1,9 +1,9 @@
 """Модель задачи (Django ORM)."""
+from django.conf import settings
 from django.db import models
 from django.urls import reverse
 
 from project_pages.models import Project
-from team_pages.models import Member
 
 # Подписи статусов для страницы задачи (как в классе Task из ПР3).
 STATUS_TEXT = {
@@ -77,8 +77,9 @@ class Task(models.Model):
         related_name="tasks",
         verbose_name="Проект",
     )
+    # Исполнитель — пользователь системы; он же владелец задачи.
     assignee = models.ForeignKey(
-        Member,
+        settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
         related_name="tasks",
         verbose_name="Исполнитель",
@@ -90,6 +91,11 @@ class Task(models.Model):
         ordering = ["pk"]
         verbose_name = "Задача"
         verbose_name_plural = "Задачи"
+        # Пользовательское разрешение: завершать задачи любых
+        # исполнителей (по умолчанию — только свои).
+        permissions = [
+            ("complete_any_task", "Может завершать любые задачи"),
+        ]
 
     def get_absolute_url(self):
         """Адрес карточки задачи."""

@@ -6,7 +6,7 @@ from django.shortcuts import render
 
 from project_pages.models import Project
 from task_pages.models import Task
-from team_pages.models import Member
+from users.models import User
 
 TEMPLATES = "report_pages/"
 
@@ -85,7 +85,8 @@ def deadlines(request):
             )
             # Свободные — все остальные участники.
             context["free_members"] = (
-                Member.objects
+                User.objects
+                .filter(is_superuser=False)
                 .exclude(pk__in=busy_ids)
                 .order_by("name")
             )
@@ -100,7 +101,7 @@ def workload(request):
         minimum = 1
     # Условие на значение агрегата превращается в SQL-блок HAVING.
     rows = (
-        Member.objects
+        User.objects
         .annotate(tasks_count=Count("tasks"))
         .filter(tasks_count__gte=minimum)
         .order_by("-tasks_count", "name")
@@ -133,7 +134,7 @@ def stats(request):
     )
     context = {
         "totals": totals,
-        "members_count": Member.objects.count(),
+        "members_count": User.objects.filter(is_superuser=False).count(),
         "by_status": by_status,
         "nearest": nearest,
     }

@@ -17,6 +17,27 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 SOURCE_DB = BASE_DIR / "data" / "teamproject.sqlite"
 
 
+# Общий демонстрационный пароль импортированных пользователей.
+DEMO_PASSWORD = "Teamproject123"
+
+_TRANSLIT = dict(zip(
+    "абвгдеёжзийклмнопрстуфхцчшщъыьэюя",
+    ["a", "b", "v", "g", "d", "e", "e", "zh", "z", "i", "y", "k", "l",
+     "m", "n", "o", "p", "r", "s", "t", "u", "f", "h", "ts", "ch", "sh",
+     "sch", "", "y", "", "e", "yu", "ya"],
+))
+
+
+def make_username(name: str, pk: int) -> str:
+    """Логин из имени: «Иван Иванов» -> ivan.ivanov (с id при пустом)."""
+    words = [
+        "".join(_TRANSLIT.get(ch, ch) for ch in word.lower())
+        for word in name.split()
+    ]
+    username = ".".join(word for word in words if word)
+    return username or f"user{pk}"
+
+
 def parse_date(value: Optional[str]) -> Optional[date]:
     """Перевести строку ГГГГ-ММ-ДД в date (пустое значение — в None)."""
     if not value:
@@ -54,7 +75,8 @@ def main() -> None:
 
     from project_pages.models import Project
     from task_pages.models import Task
-    from team_pages.models import Member, Team
+    from team_pages.models import Team
+    from users.models import User
 
     source = read_source()
 
@@ -83,14 +105,22 @@ def main() -> None:
                 },
             )
         for row in source["members"]:
-            Member.objects.update_or_create(
+            # Участник превращается в учётную запись: логин получаем
+            # транслитерацией имени, пароль общий демонстрационный.
+            username = make_username(row["name"], row["id"])
+            user, created = User.objects.update_or_create(
                 pk=row["id"],
                 defaults={
+                    "username": username,
                     "name": row["name"],
+                    "email": f"{username}@example.com",
                     "role": row["role"] or "",
                     "team_id": row["team_id"],
                 },
             )
+            if created:
+                user.set_password(DEMO_PASSWORD)
+                user.save(update_fields=["password"])
         for row in source["tasks"]:
             Task.objects.update_or_create(
                 pk=row["id"],
@@ -106,7 +136,8 @@ def main() -> None:
     print("Перенос данных завершён.")
     print(f"Проектов: {Project.objects.count()}")
     print(f"Команд: {Team.objects.count()}")
-    print(f"Участников: {Member.objects.count()}")
+    print(f"Участников: {User.objects.count()}")
+    print(f"Пароль импортированных пользователей: {DEMO_PASSWORD}")
     print(f"Задач: {Task.objects.count()}")
 
 

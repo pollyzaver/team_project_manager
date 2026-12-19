@@ -10,9 +10,8 @@
 
   {# Форма фильтрации отправляется методом GET: параметры видны в URL. #}
   <form method="get" class="row g-2 mb-3">
-    <div class="col-md-4">{{ form.q }}</div>
-    <div class="col-md-4">{{ form.project }}</div>
-    <div class="col-md-4">{{ form.assignee }}</div>
+    <div class="col-md-6">{{ form.q }}</div>
+    <div class="col-md-6">{{ form.project }}</div>
     <div class="col-md-3">{{ form.status }}</div>
     <div class="col-md-3">{{ form.date }}</div>
     <div class="col-md-3">{{ form.sort }}</div>
@@ -48,7 +47,6 @@
           <br>
           <small class="text-muted">
             Проект: {{ task.project.name }} ·
-            Исполнитель: {{ task.assignee.name }} ·
             Срок: {{ task.due_date|date:"d.m.Y"|default:"не задан" }}
           </small>
         </span>

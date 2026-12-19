@@ -1,4 +1,5 @@
 """Страницы проектов на классовых представлениях (CBV)."""
+from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db.models import Count, Q
 from django.urls import reverse
 from django.views.generic import DetailView, ListView, UpdateView
@@ -103,7 +104,7 @@ class ProjectDetailView(DataMixin, DetailView):
         )
 
 
-class ProjectImageView(DataMixin, UpdateView):
+class ProjectImageView(LoginRequiredMixin, DataMixin, UpdateView):
     """Загрузка или замена изображения проекта (файл приходит в FILES).
 
     UpdateView сам передаёт форме request.POST и request.FILES.

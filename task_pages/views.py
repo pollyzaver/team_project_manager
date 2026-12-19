@@ -1,4 +1,6 @@
 """Страницы задач на классовых представлениях (CBV)."""
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db.models import F, Q
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse_lazy
@@ -18,13 +20,12 @@ SORT_FIELDS = {
     "due": F("due_date").asc(nulls_last=True),
     "name": "name",
     "project": "project__name",
-    "assignee": "assignee__name",
     "status": "status",
 }
 
 
-class TaskListView(DataMixin, ListView):
-    """Список задач: поиск, фильтры, сортировка и пагинация.
+class TaskListView(LoginRequiredMixin, DataMixin, ListView):
+    """Список задач текущего пользователя: фильтры, сортировка, страницы.
 
     Число записей на странице (paginate_by = 5) берётся из DataMixin.
     """
@@ -52,22 +53,23 @@ class TaskListView(DataMixin, ListView):
 
         # with_related() (select_related) подгружает проект и исполнителя
         # тем же запросом, поэтому шаблон не делает запрос на задачу.
-        tasks = Task.objects.with_related()
+        # Задачи ограничены текущим пользователем: никакие параметры
+        # фильтра не позволят увидеть чужие задачи.
+        tasks = Task.objects.with_related().filter(
+            assignee=self.request.user
+        )
 
         if filter_valid:
             data = self.filter_form.cleaned_data
             query = data["q"].strip()
-            # Поиск по названию задачи, проекта или имени исполнителя.
+            # Поиск по названию задачи или проекта.
             if query:
                 tasks = tasks.filter(
                     Q(name__icontains=query)
                     | Q(project__name__icontains=query)
-                    | Q(assignee__name__icontains=query)
                 )
             if data["project"]:
                 tasks = tasks.filter(project=data["project"])
-            if data["assignee"]:
-                tasks = tasks.filter(assignee=data["assignee"])
             if data["status"]:
                 tasks = tasks.filter(status=data["status"])
             # Срок не позже даты; задачи без срока в фильтр не входят.
@@ -92,7 +94,7 @@ class TaskListView(DataMixin, ListView):
         return self.get_mixin_context(context)
 
 
-class TaskDetailView(DataMixin, DetailView):
+class TaskDetailView(LoginRequiredMixin, DataMixin, DetailView):
     """Карточка задачи: исполнитель, срок, статус и проект."""
 
     model = Task
@@ -102,8 +104,13 @@ class TaskDetailView(DataMixin, DetailView):
     pk_url_kwarg = "task_id"
 
     def get_queryset(self):
-        """Проект и исполнитель загружаются одним запросом."""
-        return Task.objects.with_related()
+        """Только задачи текущего пользователя; связи — одним запросом.
+
+        Чужая задача не попадает в набор, поэтому DetailView вернёт 404.
+        """
+        return Task.objects.with_related().filter(
+            assignee=self.request.user
+        )
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -115,7 +122,7 @@ class TaskDetailView(DataMixin, DetailView):
         )
 
 
-class TaskCreateView(DataMixin, CreateView):
+class TaskCreateView(LoginRequiredMixin, DataMixin, CreateView):
     """Создание задачи. GET — пустая форма, POST — проверка и сохранение.
 
     Валидацию (прошедший срок, занятость исполнителя) выполняет TaskForm.
@@ -127,8 +134,19 @@ class TaskCreateView(DataMixin, CreateView):
     success_url = reverse_lazy("tasks:list")
     title_page = "Новая задача"
 
+    def get_form_kwargs(self):
+        # Форме передаётся текущий пользователь (для проверки занятости).
+        kwargs = super().get_form_kwargs()
+        kwargs["user"] = self.request.user
+        return kwargs
 
-class TaskUpdateView(DataMixin, UpdateView):
+    def form_valid(self, form):
+        # Владельца назначает сервер, а не браузер.
+        form.instance.assignee = self.request.user
+        return super().form_valid(form)
+
+
+class TaskUpdateView(LoginRequiredMixin, DataMixin, UpdateView):
     """Редактирование активной задачи (выполненные менять нельзя)."""
 
     model = Task
@@ -140,13 +158,22 @@ class TaskUpdateView(DataMixin, UpdateView):
     title_page = "Редактирование задачи"
 
     def get_queryset(self):
-        # Выполненная или несуществующая задача даёт 404.
-        return Task.objects.active()
+        # Чужая, выполненная или несуществующая задача даёт 404.
+        return Task.objects.active().filter(assignee=self.request.user)
 
 
+@login_required
 @require_POST
 def task_complete(request, task_id):
-    """Завершение задачи: только POST; запись остаётся, меняется статус."""
-    task = get_object_or_404(Task.objects.active(), pk=task_id)
+    """Завершение своей задачи: только POST, запись остаётся в базе.
+
+    login_required — внешний декоратор: неавторизованного сначала
+    отправляют на страницу входа.
+    """
+    task = get_object_or_404(
+        Task.objects.active(),
+        pk=task_id,
+        assignee=request.user,
+    )
     task.complete()
     return redirect("tasks:list")
