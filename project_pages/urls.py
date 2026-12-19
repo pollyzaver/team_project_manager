@@ -6,7 +6,15 @@ from . import views
 app_name = "projects"
 
 urlpatterns = [
-    path("", views.projects, name="list"),
-    path("<int:project_id>/", views.project_detail, name="detail"),
-    path("<int:project_id>/image/", views.project_image, name="image"),
+    path("", views.ProjectListView.as_view(), name="list"),
+    path(
+        "<int:project_id>/",
+        views.ProjectDetailView.as_view(),
+        name="detail",
+    ),
+    path(
+        "<int:project_id>/image/",
+        views.ProjectImageView.as_view(),
+        name="image",
+    ),
 ]

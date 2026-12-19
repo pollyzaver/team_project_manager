@@ -351,6 +351,41 @@ pytest -v
 
 flake8 . --extend-exclude=venv
 
+## Классовые представления (ПР13)
+
+Все страницы приложений переведены с функций на классовые представления (CBV).
+
+| Страница | Класс | Базовый класс Django |
+|---|---|---|
+| Главная `/` | `homepage.views.IndexView` | `TemplateView` |
+| Список задач `/tasks/` | `TaskListView` | `ListView` |
+| Карточка задачи | `TaskDetailView` | `DetailView` |
+| Создание задачи | `TaskCreateView` | `CreateView` |
+| Правка задачи | `TaskUpdateView` | `UpdateView` |
+| Список проектов `/projects/` | `ProjectListView` | `ListView` |
+| Карточка проекта | `ProjectDetailView` | `DetailView` |
+| Загрузка изображения проекта | `ProjectImageView` | `UpdateView` |
+
+Завершение задачи (`task_complete`) осталось функцией с `@require_POST`: это одно простое действие без шаблона.
+
+### ListView, пагинация и контекст
+- `TaskListView.get_queryset()` собирает выборку: форма `TaskFilterForm`, фильтры, `with_related()`, сортировка по словарю `SORT_FIELDS`.
+- `get_context_data()` вызывает `super()` и добавляет форму фильтра, сообщение об ошибке и `total_tasks` — число задач по текущим фильтрам.
+- `paginate_by` берётся из `DataMixin` (5 записей); в шаблоне доступны `page_obj` и `paginator`. Блок навигации вынесен в `templates/includes/pagination.html`; тег `{% querystring %}` сохраняет GET-параметры фильтра при переходе между страницами.
+- `allow_empty = True`: пустой список показывает сообщение «Задачи не найдены», а несуществующая страница пагинации (`?page=99`) даёт 404.
+- `DetailView` использует `pk_url_kwarg` (`task_id`, `project_id`), так как параметр в URL назван не `pk`.
+- `TaskUpdateView.get_queryset()` возвращает только активные задачи, поэтому выполненную задачу по прямому адресу изменить нельзя (404).
+
+### Примесь DataMixin (`teamproject/utils.py`)
+Выносит повторяющиеся операции: `title_page` (заголовок страницы, попадает в контекст как `title`), `paginate_by = 5`, `extra_context` и метод `get_mixin_context()` для динамических заголовков (название задачи или проекта). Примесь пишут первой в списке родителей — `class TaskListView(DataMixin, ListView)`, — чтобы её атрибуты имели приоритет над атрибутами базового класса. Копия `extra_context` создаётся для каждого экземпляра, чтобы словарь не изменялся общим для всех представлений. `base.html` формирует `<title>` из переменной `title`: «Задачи – TeamProject Manager».
+
+### Проверка
+python manage.py check
+
+pytest -v
+
+flake8 . --extend-exclude=venv
+
 ## План развития проекта
 На следующих этапах планируется:
 - привязка задач к проекту по `id` проекта вместо названия;

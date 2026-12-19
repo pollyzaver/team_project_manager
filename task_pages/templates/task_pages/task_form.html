@@ -1,14 +1,7 @@
 {% extends "base.html" %}
 
-{% block title %}
-  {% if task %}Правка задачи{% else %}Новая задача{% endif %}
-  – TeamProject Manager
-{% endblock %}
-
 {% block content %}
-  <h1>
-    {% if task %}Редактирование задачи{% else %}Новая задача{% endif %}
-  </h1>
+  <h1>{{ title }}</h1>
 
   <form method="post" novalidate>
     {# Токен защищает POST-запрос от CSRF-атак. #}

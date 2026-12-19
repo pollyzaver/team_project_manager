@@ -1,10 +1,15 @@
-"""Главная страница и обработчик ошибки 404."""
+"""Главная страница (TemplateView) и обработчик ошибки 404."""
 from django.shortcuts import render
+from django.views.generic import TemplateView
+
+from teamproject.utils import DataMixin
 
 
-def index(request):
+class IndexView(DataMixin, TemplateView):
     """Главная страница с описанием системы и ссылками на разделы."""
-    return render(request, "homepage/index.html")
+
+    template_name = "homepage/index.html"
+    title_page = "Главная"
 
 
 def page_not_found(request, exception):

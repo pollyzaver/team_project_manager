@@ -1,13 +1,5 @@
 {% extends "base.html" %}
 
-{% block title %}
-  {% if project %}
-    {{ project.name }} – TeamProject Manager
-  {% else %}
-    Проект не найден – TeamProject Manager
-  {% endif %}
-{% endblock %}
-
 {% block content %}
   {% if project %}
     <div class="card mb-4">
