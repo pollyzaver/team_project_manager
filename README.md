@@ -314,11 +314,48 @@ pytest -v
 
 flake8 . --extend-exclude=venv
 
+## Формы Django (ПР11)
+
+### Формы (`task_pages/forms.py`, `project_pages/forms.py`)
+- `TaskFilterForm` (`forms.Form`) — фильтр списка задач: `q`, `project`, `assignee`, `status`, `date`, `sort`. Все поля необязательные, данные приходят через GET. Вьюха `tasks()` создаёт `TaskFilterForm(request.GET or None)` и применяет фильтры из `cleaned_data` только если `form.is_valid()`; при неверных параметрах (например, дата `abc`) исключения нет — выводится сообщение об ошибке.
+- `TaskForm` (`ModelForm`) — создание и правка задачи, поля `name`, `project`, `assignee`, `due_date`. Поле `status` в форму не входит: новая задача всегда «Новая».
+- `ProjectImageForm` (`ModelForm`) — загрузка изображения проекта.
+
+### Валидация
+- `validate_task_name` — валидатор поля названия (не короче 3 символов, не только цифры).
+- `clean_due_date()` — срок не может быть в прошлом (неизменённый срок при правке разрешён).
+- `clean()` — у исполнителя не может быть двух активных задач на одну дату: `Task.objects.active().for_date(...).filter(assignee=...).exclude(pk=...).exists()`. `exclude(pk=...)` нужен при правке, чтобы задача не конфликтовала сама с собой. Выполненные задачи исполнителя не блокируют.
+
+### Страницы и URL
+| URL | Имя | Действие |
+|---|---|---|
+| `/tasks/` | `tasks:list` | список с формой фильтра |
+| `/tasks/create/` | `tasks:create` | создание (GET — форма, POST — сохранение и redirect) |
+| `/tasks/<id>/edit/` | `tasks:update` | правка активной задачи (`instance=`) |
+| `/tasks/<id>/complete/` | `tasks:complete` | завершение, только POST (`@require_POST`), вызывает `Task.complete()` |
+| `/projects/<id>/image/` | `projects:image` | загрузка изображения проекта |
+
+Запись при завершении не удаляется: меняется статус. Несуществующая или уже выполненная задача даёт 404 (`get_object_or_404(Task.objects.active(), ...)`). Во всех POST-формах есть `{% csrf_token %}`.
+
+### Загрузка изображений
+- `Project.image` — `ImageField(upload_to="projects/", blank=True)`; миграция `project_pages/migrations/0002_project_image.py`. Нужна библиотека Pillow (`pip install -r requirements.txt`).
+- В `settings.py`: `MEDIA_URL = "/media/"`, `MEDIA_ROOT = BASE_DIR / "media"`; в `urls.py` при `DEBUG` добавлен `static(MEDIA_URL, ...)`. Каталог `media/` добавлен в `.gitignore`.
+- Форма загрузки использует `enctype="multipart/form-data"` и `request.FILES`; размер файла ограничен 2 МБ. Изображение видно на странице проекта, его можно загрузить и через админ-панель.
+
+### Проверка
+python manage.py check
+
+python manage.py makemigrations --check
+
+pytest -v
+
+flake8 . --extend-exclude=venv
+
 ## План развития проекта
 На следующих этапах планируется:
 - привязка задач к проекту по `id` проекта вместо названия;
 - связь «многие-ко-многим» между `Team` и `Member` (участник — в нескольких командах);
-- формы создания и изменения проектов, команд и задач через веб-интерфейс;
+- формы создания и изменения проектов и команд через веб-интерфейс (для задач формы готовы в ПР11);
 - реализация аутентификации пользователей;
 - разработка REST API для управления сущностями;
 - контейнеризация приложения с помощью Docker;

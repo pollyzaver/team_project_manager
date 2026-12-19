@@ -1,13 +1,11 @@
-"""Страницы задач: список с фильтрами и карточка задачи (Django ORM)."""
-from datetime import datetime
-
+"""Страницы задач: список, карточка, создание, правка и завершение."""
 from django.core.paginator import Paginator
 from django.db.models import F, Q
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_POST
 
-from project_pages.models import Project
+from task_pages.forms import TaskFilterForm, TaskForm
 from task_pages.models import Task
-from team_pages.models import Member
 
 PER_PAGE = 5
 
@@ -21,66 +19,49 @@ SORT_FIELDS = {
     "assignee": "assignee__name",
     "status": "status",
 }
-SORT_OPTIONS = [
-    ("due", "сроку"),
-    ("name", "названию"),
-    ("project", "проекту"),
-    ("assignee", "исполнителю"),
-    ("status", "статусу"),
-]
-
-
-def _to_int(value):
-    """Вернуть целое число из строки или None, если это не число."""
-    if value.isascii() and value.isdigit():
-        return int(value)
-    return None
 
 
 def tasks(request):
-    """Список задач: поиск, фильтры, сортировка и постраничный вывод."""
-    query = request.GET.get("q", "").strip()
-    project_id = request.GET.get("project", "").strip()
-    assignee_id = request.GET.get("assignee", "").strip()
-    status = request.GET.get("status", "").strip()
-    due_date = request.GET.get("date", "").strip()
-    sort = request.GET.get("sort", "due")
-    if sort not in SORT_FIELDS:
-        sort = "due"
+    """Список задач: поиск, фильтры, сортировка и постраничный вывод.
+
+    Параметры GET проверяет форма TaskFilterForm: неверная дата или
+    несуществующий проект не приводят к исключению, а показывают ошибку.
+    """
+    # request.GET or None: без параметров форма остаётся несвязанной.
+    form = TaskFilterForm(request.GET or None)
+    form_valid = form.is_bound and form.is_valid()
     error = None
+    sort = "due"
 
     # with_related() (select_related) подгружает проект и исполнителя
     # тем же запросом, поэтому шаблон не делает запрос на каждую задачу.
     tasks_list = Task.objects.with_related()
 
-    # Поиск по названию задачи, проекта или имени исполнителя.
-    if query:
-        tasks_list = tasks_list.filter(
-            Q(name__icontains=query)
-            | Q(project__name__icontains=query)
-            | Q(assignee__name__icontains=query)
-        )
+    if form_valid:
+        data = form.cleaned_data
+        query = data["q"].strip()
 
-    # Фильтры по проекту и исполнителю (по внешним ключам).
-    if _to_int(project_id) is not None:
-        tasks_list = tasks_list.filter(project_id=int(project_id))
-    if _to_int(assignee_id) is not None:
-        tasks_list = tasks_list.filter(assignee_id=int(assignee_id))
-
-    # Фильтр по статусу: принимаем только известные значения.
-    if status in Task.Status.values:
-        tasks_list = tasks_list.filter(status=status)
-    else:
-        status = ""
-
-    # Фильтр «срок не позже даты»; задачи без срока в него не входят.
-    if due_date:
-        try:
-            selected_date = datetime.strptime(due_date, "%Y-%m-%d").date()
-        except ValueError:
-            error = "Укажите корректную дату."
-        else:
-            tasks_list = tasks_list.filter(due_date__lte=selected_date)
+        # Поиск по названию задачи, проекта или имени исполнителя.
+        if query:
+            tasks_list = tasks_list.filter(
+                Q(name__icontains=query)
+                | Q(project__name__icontains=query)
+                | Q(assignee__name__icontains=query)
+            )
+        # Фильтры по проекту и исполнителю (в cleaned_data уже объекты).
+        if data["project"]:
+            tasks_list = tasks_list.filter(project=data["project"])
+        if data["assignee"]:
+            tasks_list = tasks_list.filter(assignee=data["assignee"])
+        if data["status"]:
+            tasks_list = tasks_list.filter(status=data["status"])
+        # Фильтр «срок не позже даты»; задачи без срока в него не входят.
+        if data["date"]:
+            tasks_list = tasks_list.filter(due_date__lte=data["date"])
+        sort = data["sort"] or "due"
+    elif form.is_bound:
+        # Параметры неверные: фильтры не применяем, показываем ошибку.
+        error = "Проверьте корректность параметров фильтрации."
 
     # Сортировка, а при равных значениях — по идентификатору.
     tasks_list = tasks_list.order_by(SORT_FIELDS[sort], "pk")
@@ -92,16 +73,7 @@ def tasks(request):
     context = {
         "tasks": page_obj,
         "page_obj": page_obj,
-        "query": query,
-        "selected_project": project_id,
-        "selected_assignee": assignee_id,
-        "selected_status": status,
-        "due_date": due_date,
-        "sort": sort,
-        "sort_options": SORT_OPTIONS,
-        "projects": Project.objects.order_by("name"),
-        "members": Member.objects.order_by("name"),
-        "statuses": Task.Status.choices,
+        "form": form,
         "error": error,
     }
     return render(request, "task_pages/task_list.html", context)
@@ -118,3 +90,39 @@ def task_detail(request, task_id):
         "project": task.project,
     }
     return render(request, "task_pages/task_detail.html", context)
+
+
+def task_create(request):
+    """Создание задачи: GET показывает пустую форму, POST сохраняет."""
+    if request.method == "POST":
+        form = TaskForm(request.POST)
+        if form.is_valid():
+            # save() создаёт объект; статус берётся из default модели.
+            task = form.save()
+            return redirect(task)
+    else:
+        form = TaskForm()
+    context = {"form": form, "task": None}
+    return render(request, "task_pages/task_form.html", context)
+
+
+def task_update(request, task_id):
+    """Редактирование активной задачи (instance связывает форму с ней)."""
+    task = get_object_or_404(Task.objects.active(), pk=task_id)
+    if request.method == "POST":
+        form = TaskForm(request.POST, instance=task)
+        if form.is_valid():
+            form.save()
+            return redirect(task)
+    else:
+        form = TaskForm(instance=task)
+    context = {"form": form, "task": task}
+    return render(request, "task_pages/task_form.html", context)
+
+
+@require_POST
+def task_complete(request, task_id):
+    """Завершение задачи: только POST; запись остаётся, меняется статус."""
+    task = get_object_or_404(Task.objects.active(), pk=task_id)
+    task.complete()
+    return redirect("tasks:list")

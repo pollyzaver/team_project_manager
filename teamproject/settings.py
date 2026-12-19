@@ -97,6 +97,11 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 
+# Загруженные пользователями файлы (изображения проектов) хранятся
+# отдельно от статических ресурсов приложения.
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Django Debug Toolbar подключается только если пакет установлен

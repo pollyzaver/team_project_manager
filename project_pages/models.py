@@ -47,6 +47,12 @@ class Project(models.Model):
         default=STATUS_ACTIVE,
         verbose_name="Статус",
     )
+    # Файл хранится в каталоге MEDIA_ROOT/projects/, а в базе — путь к нему.
+    image = models.ImageField(
+        upload_to="projects/",
+        blank=True,
+        verbose_name="Изображение",
+    )
 
     class Meta:
         ordering = ["name"]

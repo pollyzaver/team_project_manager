@@ -1,5 +1,6 @@
 """Корневая конфигурация маршрутов проекта teamproject."""
 from django.conf import settings
+from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import include, path
 
@@ -15,6 +16,13 @@ urlpatterns = [
     path("tasks/", include("task_pages.urls")),
     path("reports/", include("report_pages.urls")),
 ]
+
+# В режиме разработки раздаём загруженные файлы из MEDIA_ROOT.
+if settings.DEBUG:
+    urlpatterns += static(
+        settings.MEDIA_URL,
+        document_root=settings.MEDIA_ROOT,
+    )
 
 # Панель отладки доступна по адресу /__debug__/ только если она подключена.
 if "debug_toolbar" in settings.INSTALLED_APPS:

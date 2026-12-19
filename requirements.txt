@@ -4,3 +4,4 @@ mypy>=1.10
 autopep8>=2.0
 Django==5.2.*
 django-debug-toolbar>=5.0
+Pillow>=10.0

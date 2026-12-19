@@ -1,7 +1,8 @@
 """Страницы проектов: список с поиском и карточка проекта (Django ORM)."""
 from django.db.models import Count, Q
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404, redirect, render
 
+from project_pages.forms import ProjectImageForm
 from project_pages.models import Project
 from task_pages.models import Task
 
@@ -85,3 +86,20 @@ def project_detail(request, project_id):
         "progress": progress,
     }
     return render(request, "project_pages/project_detail.html", context)
+
+
+def project_image(request, project_id):
+    """Загрузка или замена изображения проекта (файл приходит в FILES)."""
+    project = get_object_or_404(Project, pk=project_id)
+    if request.method == "POST":
+        # Кроме POST-данных передаём загруженные файлы.
+        form = ProjectImageForm(
+            request.POST, request.FILES, instance=project
+        )
+        if form.is_valid():
+            form.save()
+            return redirect(project)
+    else:
+        form = ProjectImageForm(instance=project)
+    context = {"form": form, "project": project}
+    return render(request, "project_pages/project_image.html", context)

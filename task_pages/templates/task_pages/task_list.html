@@ -5,74 +5,21 @@
 {% endblock %}
 
 {% block content %}
-  <h1>Задачи</h1>
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="mb-0">Задачи</h1>
+    <a href="{% url 'tasks:create' %}" class="btn btn-success">
+      Новая задача
+    </a>
+  </div>
 
+  {# Форма фильтрации отправляется методом GET: параметры видны в URL. #}
   <form method="get" class="row g-2 mb-3">
-    <div class="col-md-4">
-      <input
-        type="search"
-        name="q"
-        value="{{ query }}"
-        class="form-control"
-        placeholder="Поиск по задаче, проекту, исполнителю"
-      >
-    </div>
-    <div class="col-md-4">
-      <select name="project" class="form-select">
-        <option value="">Все проекты</option>
-        {% for project in projects %}
-          <option
-            value="{{ project.pk }}"
-            {% if selected_project == project.pk|stringformat:"s" %}
-              selected
-            {% endif %}
-          >{{ project.name }}</option>
-        {% endfor %}
-      </select>
-    </div>
-    <div class="col-md-4">
-      <select name="assignee" class="form-select">
-        <option value="">Все исполнители</option>
-        {% for member in members %}
-          <option
-            value="{{ member.pk }}"
-            {% if selected_assignee == member.pk|stringformat:"s" %}
-              selected
-            {% endif %}
-          >{{ member.name }}</option>
-        {% endfor %}
-      </select>
-    </div>
-    <div class="col-md-3">
-      <select name="status" class="form-select">
-        <option value="">Все статусы</option>
-        {% for value, label in statuses %}
-          <option
-            value="{{ value }}"
-            {% if selected_status == value %}selected{% endif %}
-          >{{ label }}</option>
-        {% endfor %}
-      </select>
-    </div>
-    <div class="col-md-3">
-      <input
-        type="date"
-        name="date"
-        value="{{ due_date }}"
-        class="form-control"
-        title="Срок не позже даты"
-      >
-    </div>
-    <div class="col-md-3">
-      <select name="sort" class="form-select">
-        {% for value, label in sort_options %}
-          <option
-            value="{{ value }}"
-            {% if sort == value %}selected{% endif %}
-          >Сортировать по {{ label }}</option>
-        {% endfor %}
-      </select>
-    </div>
+    <div class="col-md-4">{{ form.q }}</div>
+    <div class="col-md-4">{{ form.project }}</div>
+    <div class="col-md-4">{{ form.assignee }}</div>
+    <div class="col-md-3">{{ form.status }}</div>
+    <div class="col-md-3">{{ form.date }}</div>
+    <div class="col-md-3">{{ form.sort }}</div>
     <div class="col-md-3">
       <button type="submit" class="btn btn-primary">Найти</button>
       <a href="{% url 'tasks:list' %}" class="btn btn-outline-secondary">
@@ -80,6 +27,13 @@
       </a>
     </div>
   </form>
+
+  {# Ошибки отдельных полей фильтра. #}
+  {% for field in form %}
+    {% for field_error in field.errors %}
+      <p class="text-danger mb-1">{{ field_error }}</p>
+    {% endfor %}
+  {% endfor %}
 
   {% if error %}
     <p class="text-danger">{{ error }}</p>
@@ -91,7 +45,7 @@
 
   <ul class="list-group mb-3">
     {% for task in tasks %}
-      <li class="list-group-item d-flex justify-content-between">
+      <li class="list-group-item d-flex justify-content-between align-items-center">
         <span>
           <a href="{% url 'tasks:detail' task.id %}">{{ task.name }}</a>
           <br>
@@ -101,7 +55,26 @@
             Срок: {{ task.due_date|date:"d.m.Y"|default:"не задан" }}
           </small>
         </span>
-        {% include "task_pages/includes/task_status.html" %}
+        <span class="text-nowrap">
+          {% include "task_pages/includes/task_status.html" %}
+          {% if not task.is_completed %}
+            <a
+              href="{% url 'tasks:update' task.id %}"
+              class="btn btn-sm btn-outline-primary ms-2"
+            >Изменить</a>
+            {# Завершение меняет данные, поэтому только POST + CSRF. #}
+            <form
+              method="post"
+              action="{% url 'tasks:complete' task.id %}"
+              class="d-inline"
+            >
+              {% csrf_token %}
+              <button type="submit" class="btn btn-sm btn-success">
+                Завершить
+              </button>
+            </form>
+          {% endif %}
+        </span>
       </li>
     {% empty %}
       <li class="list-group-item">Задачи не найдены.</li>
